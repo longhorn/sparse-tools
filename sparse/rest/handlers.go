@@ -137,16 +137,24 @@ func (server *SyncServer) newFileIoProcessor(directIO bool) (sparse.FileIoProces
 func (server *SyncServer) close(writer http.ResponseWriter, request *http.Request) {
 	checksumMethod := getQueryChecksumMethod(request)
 	checksum := getQueryChecksum(request)
+	checksumFilePath := server.filePath + types.DiskChecksumSuffix
+
+	if server.fileIo != nil {
+		// Close syncs the received file; report failure before flushing the response header.
+		if err := server.fileIo.Close(); err != nil {
+			log.WithError(err).Errorf("Failed to sync and close received file %v", server.filePath)
+			if removeErr := os.RemoveAll(checksumFilePath); removeErr != nil {
+				log.WithError(removeErr).Warnf("Failed to remove checksum file %v", checksumFilePath)
+			}
+			http.Error(writer, err.Error(), http.StatusInternalServerError)
+			server.cancelFunc()
+			return
+		}
+	}
 
 	if f, ok := writer.(http.Flusher); ok {
 		f.Flush()
 	}
-
-	if server.fileIo != nil {
-		_ = server.fileIo.Close()
-	}
-
-	checksumFilePath := server.filePath + types.DiskChecksumSuffix
 	if checksumMethod != "" && checksum != "" {
 		changeTime, err := util.GetFileChangeTime(server.filePath)
 		if err == nil {

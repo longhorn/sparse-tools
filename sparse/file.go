@@ -114,6 +114,16 @@ func NewDirectFileIoProcessorByFP(fp *os.File) *DirectFileIoProcessor {
 	return &DirectFileIoProcessor{NewFiemapFile(fp)}
 }
 
+// Close syncs file data and filesystem metadata before closing. Direct I/O bypasses
+// the page cache but does not flush allocation or size metadata without fsync.
+func (file *DirectFileIoProcessor) Close() error {
+	if err := file.Sync(); err != nil {
+		_ = file.File.Close()
+		return err
+	}
+	return file.File.Close()
+}
+
 // ReadAt read into unaligned data buffer via direct I/O
 // Use AllocateAligned to avoid extra data buffer copy
 func (file *DirectFileIoProcessor) ReadAt(data []byte, offset int64) (int, error) {

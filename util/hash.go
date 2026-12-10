@@ -61,5 +61,9 @@ func encodeToFile(obj interface{}, path string) (err error) {
 		return err
 	}
 
+	if err := f.Sync(); err != nil {
+		return err
+	}
+
 	return os.Rename(tmpPath, path)
 }
